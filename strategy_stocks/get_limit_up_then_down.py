@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
 """
-输出昨天涨停、今天收盘下跌的股票
-================================
-联网获取中证2000成分股日线数据(不下载到本地), 对每只股票判断:
-  昨日涨幅 >= 9.5% (涨停) 且 今日收盘 < 昨日收盘 (下跌)
+输出前5个交易日内涨停且当前收盘价跌破涨停日收盘价5%的股票
+========================================================
+联网获取中证2000成分股日线数据, 对每只股票判断:
+  前5个交易日内出现过涨停(涨幅 >= 9.5%), 且当前收盘价 <= 涨停日收盘价 × 0.95
 输出: limit_up_then_down.md (列表, 无命中则输出空文件)
 
 用法:
@@ -39,6 +39,8 @@ DEFAULT_INDEX = "932000"
 WORKERS = 20
 
 LIMIT_UP_CHG = 9.5
+LOOKBACK_DAYS = 5       # 前N个交易日内出现过涨停
+DROP_PCT = 5.0          # 当前收盘价相对涨停日收盘价下跌 N% 以上
 
 
 def _to_sina_symbol(code: str) -> str:
@@ -62,22 +64,38 @@ def _fetch_stock_daily(code: str, start_date: str, end_date: str):
 
 
 def _check_one(code, name, df):
-    if df is None or len(df) < 3:
+    need = LOOKBACK_DAYS + 2
+    if df is None or len(df) < need:
         return None
     df = df.sort_values("date").reset_index(drop=True)
     last = df.iloc[-1]
-    prev = df.iloc[-2]
     cur_close = last["close"]
-    prev_close = prev["close"]
     latest_date = str(last["date"])
-    prev_date = str(prev["date"])
 
-    prev_chg = (prev_close - df.iloc[-3]["close"]) / df.iloc[-3]["close"] * 100
-    cur_chg = (cur_close - prev_close) / prev_close * 100
+    # 在前 LOOKBACK_DAYS+1 个交易日(不含今日)中找涨停日
+    window = df.iloc[-(LOOKBACK_DAYS + 1):-1]
+    limit_up_day = None
+    for i in range(len(window)):
+        day = window.iloc[i]
+        prev_close = df.iloc[df.index.get_loc(day.name) - 1]["close"] if df.index.get_loc(day.name) > 0 else None
+        if prev_close is None:
+            continue
+        chg = (day["close"] - prev_close) / prev_close * 100
+        if chg >= LIMIT_UP_CHG:
+            limit_up_day = day
+            break
 
-    if prev_chg >= LIMIT_UP_CHG and cur_close < prev_close:
-        return (code, name, latest_date, prev_date,
-                cur_close, prev_close, cur_chg, prev_chg, df)
+    if limit_up_day is None:
+        return None
+
+    limit_up_close = limit_up_day["close"]
+    limit_up_date = str(limit_up_day["date"])
+
+    # 当前收盘价 <= 涨停日收盘价 × 0.95 (跌5%以上)
+    if cur_close <= limit_up_close * (1 - DROP_PCT / 100):
+        cur_chg = (cur_close - limit_up_close) / limit_up_close * 100
+        return (code, name, latest_date, limit_up_date,
+                cur_close, limit_up_close, cur_chg, df)
     return None
 
 
@@ -122,7 +140,7 @@ def run_limit_up_then_down(cons_csv_path: str = None, stock_data: dict = None):
     if stock_data is None:
         from _stock_data import fetch_all_stocks
         print("自抓数据...")
-        stock_data = fetch_all_stocks(cons_csv_path or CONS_CSV, lookback_days=90)
+        stock_data = fetch_all_stocks(cons_csv_path or CONS_CSV, lookback_days=30)
 
     print(f"开始分析 {len(stock_data)} 只股票...\n")
 
@@ -150,7 +168,7 @@ def run_limit_up_then_down(cons_csv_path: str = None, stock_data: dict = None):
             if result is not None:
                 hits.append(result)
                 print(f"[{done}/{total}] {code} {sname}  命中! "
-                      f"昨涨停{result[7]:.2f}% 今收{result[4]:.2f} 跌{result[6]:.2f}%")
+                      f"涨停日{result[3]} 收盘{result[5]:.2f} 今收{result[4]:.2f} 跌{result[6]:.2f}%")
             else:
                 print(f"[{done}/{total}] {code} {sname}  —")
 
@@ -167,27 +185,27 @@ def run_limit_up_then_down(cons_csv_path: str = None, stock_data: dict = None):
     with open(out_path, "w", encoding="utf-8") as f:
         if hits:
             hits.sort(key=lambda x: x[6])
-            f.write("# 昨日涨停今日下跌股票\n\n")
+            f.write("# 前5日涨停后回调股票\n\n")
             f.write(f"- 指数: 中证2000\n")
             f.write(f"- 生成时间: {now}\n")
             f.write(f"- 检查股票数: {total}\n")
-            f.write(f"- 命中股票数: {len(hits)}\n\n")
-            f.write("| 股票代码 | 名称 | 涨停日 | 今日日期 | 昨日收盘 | 今日收盘 | "
-                    "昨日涨幅 | 今日涨幅 |\n")
-            f.write("| --- | --- | --- | --- | --- | --- | --- | --- |\n")
-            for code, sname, today_date, yest_date, cur_close, prev_close, cur_chg, prev_chg, _ in hits:
-                f.write(f"| {code} | {sname} | {yest_date} | {today_date} | "
-                        f"{prev_close:.2f} | {cur_close:.2f} | "
-                        f"{prev_chg:.2f}% | {cur_chg:.2f}% |\n")
+            f.write(f"- 命中股票数: {len(hits)}\n")
+            f.write(f"- 筛选条件: 前{LOOKBACK_DAYS}个交易日内涨停(≥{LIMIT_UP_CHG}%), 且当前收盘价 ≤ 涨停日收盘价 × {1-DROP_PCT/100:.2f} (跌≥{DROP_PCT}%)\n\n")
+            f.write("| 股票代码 | 名称 | 今日日期 | 涨停日 | 涨停日收盘 | 今日收盘 | 跌幅 |\n")
+            f.write("| --- | --- | --- | --- | --- | --- | --- |\n")
+            for code, sname, today_date, limit_up_date, cur_close, limit_up_close, cur_chg, _ in hits:
+                f.write(f"| {code} | {sname} | {today_date} | {limit_up_date} | "
+                        f"{limit_up_close:.2f} | {cur_close:.2f} | "
+                        f"{cur_chg:.2f}% |\n")
             names = ",".join(sname for _, sname, *_ in hits)
             f.write(f"\n**命中股票名称:** {names}\n\n")
             f.write("## 命中股票K线图\n\n")
             try:
                 from _plot_kline import plot_stock_kline
-                for code, sname, today_date, yest_date, cur_close, prev_close, cur_chg, prev_chg, df in hits:
+                for code, sname, today_date, limit_up_date, cur_close, limit_up_close, cur_chg, df in hits:
                     png_name = f"{code}_{sname}.png"
                     png_path = os.path.join(img_dir, png_name)
-                    title = f"{code} {sname}  {today_date}  昨涨停{prev_chg:.1f}% 今跌{cur_chg:.1f}%"
+                    title = f"{code} {sname}  涨停日{limit_up_date} 收盘{limit_up_close:.2f} 今跌{cur_chg:.1f}%"
                     try:
                         plot_stock_kline(df, png_path, title, mark_idx=len(df)-1)
                         f.write(f"### {code} {sname}\n\n")
@@ -203,10 +221,10 @@ def run_limit_up_then_down(cons_csv_path: str = None, stock_data: dict = None):
     print(f"检查完成: {total}只, 命中{len(hits)}只")
     if hits:
         hits.sort(key=lambda x: x[6])
-        print(f"\n昨日涨停今日下跌: {len(hits)} 只")
-        for code, sname, today_date, yest_date, cur_close, prev_close, cur_chg, prev_chg, _ in hits:
-            print(f"  {code} {sname}  昨涨停{prev_chg:.2f}% 今收{cur_close:.2f} "
-                  f"跌{cur_chg:.2f}%")
+        print(f"\n前5日涨停后回调: {len(hits)} 只")
+        for code, sname, today_date, limit_up_date, cur_close, limit_up_close, cur_chg, _ in hits:
+            print(f"  {code} {sname}  涨停日{limit_up_date} 收盘{limit_up_close:.2f} "
+                  f"今收{cur_close:.2f} 跌{cur_chg:.2f}%")
     else:
         print("无命中股票")
     print(f"报告: {out_path}")

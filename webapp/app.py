@@ -74,7 +74,7 @@ STOCK_STRATEGIES = [
     },
     {
         "id": "limit_up_then_down",
-        "name": "昨日涨停今日下跌",
+        "name": "前5日涨停后回调5%",
         "script": "get_limit_up_then_down.py",
         "args": [CONS_CSV] if os.path.exists(CONS_CSV) else [],
         "md": "limit_up_then_down.md",
