@@ -601,7 +601,7 @@ def main():
                     combined_inc = old_df[["日期", "开盘价", "最高价", "最低价", "收盘价", "成交量"]].copy()
                     combined_inc.columns = ["日期", "开盘价", "最高价", "最低价", "收盘价", "成交量"]
                     new_subset = new_rows[["日期", "开盘价", "最高价", "最低价", "收盘价", "成交量"]].copy()
-                    combined_inc = combined_inc._append(new_subset, ignore_index=True)
+                    combined_inc = pd.concat([combined_inc, new_subset], ignore_index=True)
                     combined_inc = combined_inc.drop_duplicates(subset=["日期"], keep="last")
                     combined_inc = combined_inc.sort_values(["日期"], kind="mergesort").reset_index(drop=True)
                     combined_inc.insert(0, "合约代码", current_contract)
