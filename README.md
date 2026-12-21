@@ -194,8 +194,67 @@ http://127.0.0.1:5000
 
 **刷新页面保护**：执行过程中按 F5 刷新页面，后端任务继续运行，前端自动检测并恢复轮询，不会丢失进度。
 
-## 依赖
+## 环境安装
+
+### 1. 安装 Python 3.12
+
+从 [python.org](https://www.python.org/downloads/) 下载 Python 3.12 并安装，安装时勾选 "Add Python to PATH"。
+
+验证：
 
 ```bash
-pip install akshare pandas openpyxl mplfinance matplotlib flask
+python --version
+# 应输出: Python 3.12.x
 ```
+
+### 2. 配置 pip 清华源（加速下载）
+
+```bash
+pip config set global.index-url https://pypi.tuna.tsinghua.edu.cn/simple
+```
+
+### 3. 安装依赖库（指定版本）
+
+```bash
+pip install akshare==1.18.64 pandas==3.0.3 openpyxl==3.1.5 mplfinance==0.12.10b0 matplotlib==3.11.0 flask==3.1.3
+```
+
+验证安装：
+
+```bash
+python -c "import akshare, pandas, openpyxl, mplfinance, matplotlib, flask; print('依赖安装成功')"
+```
+
+> **注意**：请尽量使用上述指定版本，新版 akshare/pandas 可能因 API 变更导致数据获取失败。
+
+### 4. 获取代码并启动
+
+```bash
+# 克隆或下载代码到本地
+cd dailyGetPrice
+
+# 启动 Web 界面 (双击启动.bat 或命令行启动)
+python webapp/app.py
+
+# 浏览器自动打开 http://127.0.0.1:5000
+```
+
+### 5. 首次运行
+
+1. 双击 `webapp/启动.bat`
+2. 浏览器自动打开 `http://127.0.0.1:5000`
+3. 点击「股票策略」→「一键执行所有股票策略」
+4. 点击「期货策略」→「一键执行所有期货策略」
+5. 在右侧「结果查看」下拉框选择 md 文件查看结果
+
+## 依赖
+
+| 库 | 版本 | 用途 |
+|---|---|---|
+| Python | 3.12 | 运行环境 |
+| akshare | 1.18.64 | 股票/期货数据获取 |
+| pandas | 3.0.3 | 数据处理 |
+| openpyxl | 3.1.5 | Excel 读写 |
+| mplfinance | 0.12.10b0 | K线图绘制 |
+| matplotlib | 3.11.0 | 图表渲染 |
+| flask | 3.1.3 | Web 后端 |
