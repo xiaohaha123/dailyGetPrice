@@ -43,7 +43,7 @@ FUTURES_DIR = os.path.join(BASE_DIR, "strategy_futures")
 STOCKS_OUT = os.path.join(BASE_DIR, "output_stocks")
 FUTURES_OUT = os.path.join(BASE_DIR, "output_futures")
 FUTURES_PATTERN_OUT = os.path.join(BASE_DIR, "strategy_futures_output")
-CONS_CSV = os.path.join(STOCKS_DIR, "932000cons.csv")
+CONS_CSV = os.path.join(STOCKS_DIR, "1000_2000_stocks.xlsx")
 
 # 全局任务表: task_id -> {queue, done, error, start_time, name, tab, is_all, sid}
 TASKS = {}
@@ -74,7 +74,7 @@ STOCK_STRATEGIES = [
     },
     {
         "id": "limit_up_then_down",
-        "name": "前5日涨停后回调5%",
+        "name": "前5日涨停后回调8%",
         "script": "get_limit_up_then_down.py",
         "args": [CONS_CSV] if os.path.exists(CONS_CSV) else [],
         "md": "limit_up_then_down.md",

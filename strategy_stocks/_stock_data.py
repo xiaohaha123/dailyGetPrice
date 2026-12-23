@@ -25,7 +25,7 @@ requests.Session.request = _patched_request
 
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-CONS_CSV = os.path.join(BASE_DIR, "strategy_stocks", "932000cons.csv")
+CONS_CSV = os.path.join(BASE_DIR, "strategy_stocks", "1000_2000_stocks.xlsx")
 
 MAX_RETRY = 2
 WORKERS = 15
@@ -52,22 +52,38 @@ def _fetch_one(code, start_date, end_date):
 
 
 def load_cons(csv_path=CONS_CSV):
-    """从成分股 CSV 加载代码和名称"""
+    """从成分股文件(支持 csv/xlsx)加载代码和名称, 筛选 00/60/30 开头"""
     codes = []
     name_dict = {}
     if not os.path.exists(csv_path):
         return codes, name_dict
-    with open(csv_path, encoding="utf-8-sig") as f:
-        header = f.readline()
-        for line in f:
-            parts = line.strip().split(",")
-            if len(parts) < 6:
-                continue
-            code = parts[4].strip()
-            name = parts[5].strip()
-            if code and code.startswith(("00", "60")):
+    # 支持 xlsx 和 csv 两种格式
+    if str(csv_path).lower().endswith((".xlsx", ".xls")):
+        import pandas as pd
+        df = pd.read_excel(csv_path)
+        code_col = df.columns[4]
+        name_col = df.columns[5]
+        for _, row in df.iterrows():
+            try:
+                code = str(int(row[code_col])).zfill(6)
+            except (ValueError, TypeError):
+                code = str(row[code_col]).strip()
+            name = str(row[name_col]).strip()
+            if code and code.startswith(("00", "60", "30")):
                 codes.append(code)
                 name_dict[code] = name
+    else:
+        with open(csv_path, encoding="utf-8-sig") as f:
+            header = f.readline()
+            for line in f:
+                parts = line.strip().split(",")
+                if len(parts) < 6:
+                    continue
+                code = parts[4].strip()
+                name = parts[5].strip()
+                if code and code.startswith(("00", "60", "30")):
+                    codes.append(code)
+                    name_dict[code] = name
     return codes, name_dict
 
 

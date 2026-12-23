@@ -36,6 +36,7 @@ requests.Session.request = _patched_request
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUTPUT_DIR = os.path.join(BASE_DIR, "output_stocks")
+CONS_CSV = os.path.join(BASE_DIR, "strategy_stocks", "1000_2000_stocks.xlsx")
 
 MAX_RETRY = 2
 DEFAULT_INDEX = "932000"
@@ -94,17 +95,32 @@ def _check_one(code, name, df):
 def _load_cons_from_csv(csv_path: str):
     codes = []
     name_dict = {}
-    with open(csv_path, encoding="utf-8-sig") as f:
-        header = f.readline()
-        for line in f:
-            parts = line.strip().split(",")
-            if len(parts) < 6:
-                continue
-            code = parts[4].strip()
-            name = parts[5].strip()
-            if code and code.startswith(("00", "60")):
+    if str(csv_path).lower().endswith((".xlsx", ".xls")):
+        import pandas as pd
+        df = pd.read_excel(csv_path)
+        code_col = df.columns[4]
+        name_col = df.columns[5]
+        for _, row in df.iterrows():
+            try:
+                code = str(int(row[code_col])).zfill(6)
+            except (ValueError, TypeError):
+                code = str(row[code_col]).strip()
+            name = str(row[name_col]).strip()
+            if code and code.startswith(("00", "60", "30")):
                 codes.append(code)
                 name_dict[code] = name
+    else:
+        with open(csv_path, encoding="utf-8-sig") as f:
+            header = f.readline()
+            for line in f:
+                parts = line.strip().split(",")
+                if len(parts) < 6:
+                    continue
+                code = parts[4].strip()
+                name = parts[5].strip()
+                if code and code.startswith(("00", "60", "30")):
+                    codes.append(code)
+                    name_dict[code] = name
     return codes, name_dict
 
 
@@ -125,7 +141,7 @@ def run_beyond_daily20_2(cons_csv_path: str = None, stock_data: dict = None):
         codes = cons_df.iloc[:, 4].astype(str).tolist()
         names = cons_df.iloc[:, 5].astype(str).tolist()
         name_dict = dict(zip(codes, names))
-        codes = [c for c in codes if c.startswith(("00", "60"))]
+        codes = [c for c in codes if c.startswith(("00", "60", "30"))]
     total = len(codes)
     print(f"共 {total} 只成分股")
 

@@ -1,7 +1,8 @@
 # dailyGetPrice
 
 ## 学习网站
-https://www.shinnytech.com/
+- https://www.shinnytech.com/  (海龟策略/期货量化学习)
+- https://www.csindex.com.cn/  (中证指数公司, 成分股数据来源)
 
 国内期货与股票的日线数据获取及量化策略分析工具集。
 
@@ -12,10 +13,12 @@ dailyGetPrice/
 ├── strategy_stocks/
 │   ├── get_beyond_daily20.py           # 股票突破20日新高筛选(含涨停基因过滤)
 │   ├── get_beyond_daily20_2.py         # 股票突破20日新高筛选(无涨停基因过滤)
-│   ├── get_limit_up_then_down.py       # 前5日涨停后回调5%筛选
+│   ├── get_limit_up_then_down.py       # 前5日涨停后回调8%筛选
 │   ├── get_new_low_60.py               # 近60日收盘价新低筛选
 │   ├── _stock_data.py                  # 股票共享数据抓取模块
-│   └── _plot_kline.py                  # 股票K线图绘制模块
+│   ├── _plot_kline.py                  # 股票K线图绘制模块
+│   ├── update_cons.py                 # 成分股列表更新脚本
+│   └── 1000_2000_stocks.xlsx           # 成分股列表(中证1000+中证2000, 沪深主板+创业板)
 ├── strategy_futures/
 │   ├── get_price_futures.py            # 期货日线数据获取 + 主力合约识别
 │   ├── pattern_fullscan_futures.py     # K线形态扫描
@@ -50,9 +53,10 @@ python -m strategy_futures.get_price_futures --force    # 强制全量刷新
 
 ### `strategy_stocks/get_beyond_daily20.py` — 股票突破20日新高筛选(含涨停基因过滤)
 
-扫描沪深主板股票，筛选当天收盘价突破前20日最高价的标的。
+扫描沪深主板+创业板股票，筛选当天收盘价突破前20日最高价的标的。
 
-- 默认从中证2000成分股中筛选
+- 默认从中证1000+中证2000成分股中筛选（共约2600只，00/60/30开头）
+- 成分股数据来源：[中证指数公司](https://www.csindex.com.cn/)（中证1000代码000852、中证2000代码932000）
 - 筛选条件：收盘价 > 20日最高价，且当日涨幅 ≥ 2%，收盘价 ≤ 30元
 - 近10日内未出现过"收盘>前20日最高"（仅抓首次突破，防追高）
 - 前30个交易日内必须出现过涨停（涨幅 ≥ 9.5%，涨停基因过滤）
@@ -78,14 +82,17 @@ python -m strategy_stocks.get_beyond_daily20_2
 python -m strategy_stocks.get_beyond_daily20_2 000852   # 指定指数代码
 ```
 
-### `strategy_stocks/get_limit_up_then_down.py` — 前5日涨停后回调5%筛选
+### `strategy_stocks/get_limit_up_then_down.py` — 前5日涨停后回调8%筛选
 
-扫描沪深主板股票，筛选前5个交易日内涨停且当前收盘价跌破涨停日收盘价5%以上的标的。
+扫描沪深主板+创业板股票，筛选前5个交易日内涨停且当前收盘价跌破涨停日收盘价8%以上的标的。
 
-- 默认从中证2000成分股中筛选
-- 筛选条件：前5个交易日内出现过涨停（涨幅≥9.5%），且当前收盘价 ≤ 涨停日收盘价 × 0.95
+- 默认从中证1000+中证2000成分股中筛选
+- 筛选条件：
+  - 前5个交易日内出现过涨停（涨幅≥9.5%）
+  - 前10个交易日内只能有1次涨停（避免连续涨停妖股）
+  - 当前收盘价 ≤ 涨停日收盘价 × 0.92（跌8%以上）
 - 按跌幅升序排列（跌得少的靠前）
-- 输出：`output_stocks/limit_up_then_down.md`
+- 输出：`output_stocks/limit_up_then_down.md`（含K线图）
 
 ```bash
 python -m strategy_stocks.get_limit_up_then_down
@@ -94,11 +101,11 @@ python -m strategy_stocks.get_limit_up_then_down 000852   # 指定指数代码
 
 ### `strategy_stocks/get_new_low_60.py` — 近60日收盘价新低筛选
 
-扫描沪深主板股票，筛选收盘价接近近60个交易日最低价的标的。
+扫描沪深主板+创业板股票，筛选收盘价创近60个交易日新低的标的。
 
-- 默认从中证2000成分股中筛选
-- 筛选条件：收盘价 ≤ 60日最低收盘价 × 1.02（含创新低，即+2%范围内）
-- 按超出幅度升序排列（最接近最低价的靠前）
+- 默认从中证1000+中证2000成分股中筛选
+- 筛选条件：收盘价 ≤ 60日最低收盘价（严格创新低）
+- 按跌幅升序排列（跌得最深的靠前）
 - 输出：`output_stocks/new_low_60.md`（含K线图）
 
 ```bash
@@ -178,7 +185,7 @@ http://127.0.0.1:5000
 
 | Tab | 包含策略 |
 |---|---|
-| 股票策略 | 突破20日新高(含涨停基因)、突破20日新高(无涨停基因)、前5日涨停后回调5%、近60日收盘价新低 |
+| 股票策略 | 突破20日新高(含涨停基因)、突破20日新高(无涨停基因)、前5日涨停后回调8%、近60日收盘价新低 |
 | 期货策略 | 期货日线数据获取、K线形态扫描、海龟最新开仓信号、近60日极值附近 |
 
 操作说明：
@@ -193,6 +200,32 @@ http://127.0.0.1:5000
 期货页一键执行时，`get_price_futures` 跑完后会自动用最新的 `futures_main_daily_*.csv` 喂给 `pattern_fullscan`、`daily_20_latest_open` 和 `extreme_60`，无需手动指定参数。
 
 **刷新页面保护**：执行过程中按 F5 刷新页面，后端任务继续运行，前端自动检测并恢复轮询，不会丢失进度。
+
+## 成分股更新
+
+股票策略默认使用 `strategy_stocks/1000_2000_stocks.xlsx`（中证1000+中证2000成分股，约2600只）。中证指数每半年调整一次成分股，建议每半年更新一次。
+
+### 更新步骤
+
+1. 访问 [中证指数公司](https://www.csindex.com.cn/)
+2. 下载中证1000（000852）成分股 Excel，保存为 `strategy_stocks/000852cons.xls`（覆盖旧文件）
+3. 下载中证2000（932000）成分股 Excel，保存为 `strategy_stocks/932000cons.xls`（覆盖旧文件）
+4. 运行更新脚本：
+
+```bash
+cd strategy_stocks
+python update_cons.py
+```
+
+脚本会自动合并两个文件，筛选 00/60/30 开头（沪深主板+创业板），生成新的 `1000_2000_stocks.xlsx`。
+
+### `strategy_stocks/update_cons.py` — 成分股列表更新脚本
+
+从中证指数公司下载的中证1000和中证2000成分股 Excel 文件，合并并筛选沪深主板+创业板，生成 `1000_2000_stocks.xlsx`。
+
+- 输入：`000852cons.xls`（中证1000）、`932000cons.xls`（中证2000）
+- 筛选条件：代码以 00/60/30 开头（沪深主板+创业板）
+- 去重后输出：`1000_2000_stocks.xlsx`
 
 ## 环境安装
 
