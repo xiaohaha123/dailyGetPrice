@@ -126,6 +126,7 @@
 <div class="tabs">
   <button class="tab-btn active" data-tab="stocks">股票策略 <span class="badge" id="badge-stocks">0</span></button>
   <button class="tab-btn" data-tab="futures">期货策略 <span class="badge" id="badge-futures">0</span></button>
+  <button class="tab-btn" data-tab="etf">ETF策略 <span class="badge" id="badge-etf">0</span></button>
 </div>
 
 <!-- 股票页 -->
@@ -243,6 +244,38 @@
   </div>
 </div>
 
+<!-- ETF页 -->
+<div class="page" id="page-etf">
+  <div class="layout">
+    <div>
+      <div class="panel">
+        <h3>ETF策略</h3>
+        <button class="btn btn-success btn-all" id="btn-all-etf">一键执行所有ETF策略</button>
+        <div id="list-etf"></div>
+      </div>
+      <div class="panel">
+        <h3>运行日志 <button class="btn refresh-btn" style="float:right;" onclick="clearLog('etf')">清空日志</button></h3>
+        <div class="log-box" id="log-etf"><span class="line-sep">等待执行...</span></div>
+      </div>
+    </div>
+    <div>
+      <div class="panel">
+        <h3>结果查看</h3>
+        <div class="toolbar">
+          <select class="result-select" id="sel-etf">
+            <option value="">-- 选择结果文件 --</option>
+          </select>
+          <button class="btn refresh-btn" onclick="loadResults('etf')">刷新</button>
+          <span class="meta-info" id="meta-etf"></span>
+        </div>
+        <div class="md-view" id="md-etf">
+          <div class="empty">选择左侧结果文件查看内容</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
 <script>
 const STRATEGIES = { stocks: [], futures: [] };
 const RUN_STATE = { stocks: {}, futures: {} };
@@ -266,8 +299,10 @@ async function loadStrategies() {
   STRATEGIES.futures = data.futures;
   document.getElementById('badge-stocks').textContent = data.stocks.length;
   document.getElementById('badge-futures').textContent = data.futures.length;
+  document.getElementById('badge-etf').textContent = (data.etf || []).length;
   renderStrategies('stocks');
   renderStrategies('futures');
+  renderStrategies('etf');
 }
 
 function renderStrategies(tab) {
@@ -571,6 +606,7 @@ async function loadResults(tab) {
 // 选择结果文件 -> 显示
 document.getElementById('sel-stocks').addEventListener('change', e => showMd('stocks', e.target.value));
 document.getElementById('sel-futures').addEventListener('change', e => showMd('futures', e.target.value));
+document.getElementById('sel-etf').addEventListener('change', e => showMd('etf', e.target.value));
 
 async function showMd(tab, path) {
   const mdBox = document.getElementById('md-' + tab);
@@ -600,11 +636,13 @@ async function showMd(tab, path) {
 
 document.getElementById('btn-all-stocks').addEventListener('click', () => runAll('stocks'));
 document.getElementById('btn-all-futures').addEventListener('click', () => runAll('futures'));
+document.getElementById('btn-all-etf').addEventListener('click', () => runAll('etf'));
 
 // 启动
 loadStrategies();
 loadResults('stocks');
 loadResults('futures');
+loadResults('etf');
 
 // 页面加载时检查是否有正在运行的任务 (刷新后恢复)
 async function checkRunningTasks() {
@@ -612,7 +650,7 @@ async function checkRunningTasks() {
     const res = await fetch('/api/running');
     if (!res.ok) return;
     const data = await res.json();
-    for (const tab of ['stocks', 'futures']) {
+    for (const tab of ['stocks', 'futures', 'etf']) {
       const info = data[tab];
       if (!info) continue;
       appendLog(tab, `\n[检测到运行中任务] ${info.name} (已运行${info.elapsed}秒), 恢复轮询...\n`, 'sep');

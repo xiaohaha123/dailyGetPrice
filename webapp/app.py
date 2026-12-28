@@ -40,8 +40,10 @@ PYTHON = sys.executable
 
 STOCKS_DIR = os.path.join(BASE_DIR, "strategy_stocks")
 FUTURES_DIR = os.path.join(BASE_DIR, "strategy_futures")
+ETF_DIR = os.path.join(BASE_DIR, "strategy_etf")
 STOCKS_OUT = os.path.join(BASE_DIR, "output_stocks")
 FUTURES_OUT = os.path.join(BASE_DIR, "output_futures")
+ETF_OUT = os.path.join(BASE_DIR, "output_etf")
 FUTURES_PATTERN_OUT = os.path.join(BASE_DIR, "strategy_futures_output")
 CONS_CSV = os.path.join(STOCKS_DIR, "1000_2000_stocks.xlsx")
 
@@ -50,7 +52,7 @@ TASKS = {}
 TASKS_LOCK = threading.Lock()
 
 # 每个 tab 当前正在运行的任务 (task_id): "stocks" -> task_id, "futures" -> task_id
-RUNNING = {"stocks": None, "futures": None}
+RUNNING = {"stocks": None, "futures": None, "etf": None}
 RUNNING_LOCK = threading.Lock()
 
 STOCK_STRATEGIES = [
@@ -130,6 +132,97 @@ FUTURES_STRATEGIES = [
         "md_dir": os.path.join(FUTURES_PATTERN_OUT, "extreme_60"),
         "needs_latest_csv": True,
         "deps": [GET_PRICE_FUTURES_DEP],
+    },
+]
+
+ETF_STRATEGIES = [
+    {
+        "id": "etf_summary",
+        "name": "ETF策略汇总(跑全部10个策略)",
+        "script": "run_all_strategies.py",
+        "args": [],
+        "md": "etf_summary.md",
+        "md_dir": ETF_OUT,
+    },
+    {
+        "id": "01_double_ma",
+        "name": "双均线趋势策略",
+        "script": "01_double_ma.py",
+        "args": [],
+        "md": "01_double_ma.md",
+        "md_dir": ETF_OUT,
+    },
+    {
+        "id": "06_macd_trend",
+        "name": "MACD趋势策略",
+        "script": "06_macd_trend.py",
+        "args": [],
+        "md": "06_macd_trend.md",
+        "md_dir": ETF_OUT,
+    },
+    {
+        "id": "29_adx_trend_filter",
+        "name": "ADX趋势过滤策略",
+        "script": "29_adx_trend_filter.py",
+        "args": [],
+        "md": "29_adx_trend_filter.md",
+        "md_dir": ETF_OUT,
+    },
+    {
+        "id": "30_supertrend",
+        "name": "SuperTrend超级趋势策略",
+        "script": "30_supertrend.py",
+        "args": [],
+        "md": "30_supertrend.md",
+        "md_dir": ETF_OUT,
+    },
+    {
+        "id": "18_parabolic_sar",
+        "name": "抛物线SAR策略",
+        "script": "18_parabolic_sar.py",
+        "args": [],
+        "md": "18_parabolic_sar.md",
+        "md_dir": ETF_OUT,
+    },
+    {
+        "id": "02_boll_breakout",
+        "name": "布林带突破策略",
+        "script": "02_boll_breakout.py",
+        "args": [],
+        "md": "02_boll_breakout.md",
+        "md_dir": ETF_OUT,
+    },
+    {
+        "id": "67_squeeze_channel_breakout",
+        "name": "窄幅压缩突破策略",
+        "script": "67_squeeze_channel_breakout.py",
+        "args": [],
+        "md": "67_squeeze_channel_breakout.md",
+        "md_dir": ETF_OUT,
+    },
+    {
+        "id": "03_rsi_mean_reversion",
+        "name": "RSI均值回归策略",
+        "script": "03_rsi_mean_reversion.py",
+        "args": [],
+        "md": "03_rsi_mean_reversion.md",
+        "md_dir": ETF_OUT,
+    },
+    {
+        "id": "11_mean_reversion_zscore",
+        "name": "Z-Score均值回归策略",
+        "script": "11_mean_reversion_zscore.py",
+        "args": [],
+        "md": "11_mean_reversion_zscore.md",
+        "md_dir": ETF_OUT,
+    },
+    {
+        "id": "28_obv_trend",
+        "name": "OBV能量潮趋势策略",
+        "script": "28_obv_trend.py",
+        "args": [],
+        "md": "28_obv_trend.md",
+        "md_dir": ETF_OUT,
     },
 ]
 
@@ -276,6 +369,8 @@ def api_strategies():
                     "md": s.get("md")} for s in STOCK_STRATEGIES],
         "futures": [{"id": s["id"], "name": s["name"], "script": s["script"],
                      "md": s.get("md")} for s in FUTURES_STRATEGIES],
+        "etf": [{"id": s["id"], "name": s["name"], "script": s["script"],
+                 "md": s.get("md")} for s in ETF_STRATEGIES],
     })
 
 
@@ -288,6 +383,9 @@ def api_start_one(tab, sid):
     elif tab == "futures":
         strategies = FUTURES_STRATEGIES
         base_dir = FUTURES_DIR
+    elif tab == "etf":
+        strategies = ETF_STRATEGIES
+        base_dir = ETF_DIR
     else:
         return jsonify({"error": "unknown tab"}), 400
 
@@ -350,6 +448,7 @@ def api_start_all(tab):
     """启动某页所有策略:
     - 股票: 用共享数据 worker, 一次抓取 + 3 策略复用, 返回单 task_id
     - 期货: 每个策略独立 task (deps 自动先跑 get_price_futures)
+    - ETF: 每个策略独立 task
     """
     if tab == "stocks":
         strategies = STOCK_STRATEGIES
@@ -357,6 +456,9 @@ def api_start_all(tab):
     elif tab == "futures":
         strategies = FUTURES_STRATEGIES
         base_dir = FUTURES_DIR
+    elif tab == "etf":
+        strategies = ETF_STRATEGIES
+        base_dir = ETF_DIR
     else:
         return jsonify({"error": "unknown tab"}), 400
 
@@ -441,9 +543,9 @@ def api_start_all(tab):
 @app.route("/api/running")
 def api_running():
     """返回各 tab 当前正在运行的任务信息 (供刷新后恢复)"""
-    result = {"stocks": None, "futures": None}
+    result = {"stocks": None, "futures": None, "etf": None}
     with RUNNING_LOCK:
-        for tab in ("stocks", "futures"):
+        for tab in ("stocks", "futures", "etf"):
             tid = RUNNING.get(tab)
             if tid and not TASKS.get(tid, {}).get("done", True):
                 task = TASKS.get(tid, {})
@@ -517,6 +619,14 @@ def api_results(tab):
                 if f.endswith(".md"):
                     p = os.path.join(ex_dir, f)
                     files.append({"name": f"极值附近/{f}", "path": p,
+                                  "mtime": int(os.path.getmtime(p)),
+                                  "size": os.path.getsize(p)})
+    elif tab == "etf":
+        if os.path.isdir(ETF_OUT):
+            for f in sorted(os.listdir(ETF_OUT)):
+                if f.endswith(".md"):
+                    p = os.path.join(ETF_OUT, f)
+                    files.append({"name": f, "path": p,
                                   "mtime": int(os.path.getmtime(p)),
                                   "size": os.path.getsize(p)})
     files.sort(key=lambda x: -x["mtime"])

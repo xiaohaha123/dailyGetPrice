@@ -17,7 +17,7 @@ dailyGetPrice/
 │   ├── get_new_low_60.py               # 近60日收盘价新低筛选
 │   ├── _stock_data.py                  # 股票共享数据抓取模块
 │   ├── _plot_kline.py                  # 股票K线图绘制模块
-│   ├── update_cons.py                 # 成分股列表更新脚本
+│   ├── update_cons.py                  # 成分股列表更新脚本
 │   └── 1000_2000_stocks.xlsx           # 成分股列表(中证1000+中证2000, 沪深主板+创业板)
 ├── strategy_futures/
 │   ├── get_price_futures.py            # 期货日线数据获取 + 主力合约识别
@@ -26,6 +26,20 @@ dailyGetPrice/
 │   ├── extreme_60_futures.py           # 近60日极值附近筛选
 │   ├── clean_futures_csv.py            # 期货CSV去重清理工具
 │   └── _plot_kline.py                  # 期货K线图绘制模块
+├── strategy_etf/
+│   ├── _etf_base.py                    # ETF策略公共模块(数据获取/回测/画图/报告)
+│   ├── run_all_strategies.py           # 汇总报告(跑全部11个策略)
+│   ├── etf_mean_reversion.py           # ETF20日通道突破策略
+│   ├── 01_double_ma.py                 # 双均线趋势策略
+│   ├── 06_macd_trend.py                # MACD趋势策略
+│   ├── 29_adx_trend_filter.py          # ADX趋势过滤策略
+│   ├── 30_supertrend.py                # SuperTrend超级趋势策略
+│   ├── 18_parabolic_sar.py             # 抛物线SAR策略
+│   ├── 02_boll_breakout.py             # 布林带突破策略
+│   ├── 67_squeeze_channel_breakout.py  # 窄幅压缩突破策略
+│   ├── 03_rsi_mean_reversion.py        # RSI均值回归策略
+│   ├── 11_mean_reversion_zscore.py     # Z-Score均值回归策略
+│   └── 28_obv_trend.py                 # OBV能量潮趋势策略
 └── webapp/
     ├── app.py                          # Flask 后端
     ├── templates/index.html            # 前端界面
@@ -152,6 +166,49 @@ python pattern_fullscan_futures.py output_futures/futures_main_daily_20260708.cs
 python extreme_60_futures.py output_futures/futures_main_daily_20261208.csv
 ```
 
+### `strategy_etf/` — ETF 策略回测
+
+对 2 只 ETF（513010 恒生科技ETF易方达、159915 创业板ETF易方达）进行日线级别回测，共 11 个策略，只能先买后卖。
+
+#### 标的
+
+| 代码 | 名称 | 数据接口 |
+|---|---|---|
+| 513010 | 恒生科技ETF易方达 | `ak.fund_etf_hist_sina(symbol="sh513010")` |
+| 159915 | 创业板ETF易方达 | `ak.fund_etf_hist_sina(symbol="sz159915")` |
+
+#### 策略列表
+
+| 策略文件 | 策略名称 | 核心逻辑 |
+|---|---|---|
+| `etf_mean_reversion.py` | ETF20日通道突破 | 突破20日最高价开多, 跌破20日最低价平仓 |
+| `01_double_ma.py` | 双均线趋势 | MA5 上穿 MA20 开多, 下穿平仓 |
+| `06_macd_trend.py` | MACD趋势 | DIF 上穿 DEA 开多, 下穿平仓 |
+| `29_adx_trend_filter.py` | ADX趋势过滤 | ADX>25 且 +DI 上穿 -DI 开多, 下穿平仓 |
+| `30_supertrend.py` | SuperTrend超级趋势 | ATR 动态上下轨, 上穿上轨开多, 跌破下轨平仓 |
+| `18_parabolic_sar.py` | 抛物线SAR | SAR 翻多开多, 翻空平仓 |
+| `02_boll_breakout.py` | 布林带突破 | 突破上轨开多, 跌破中轨平仓 |
+| `67_squeeze_channel_breakout.py` | 窄幅压缩突破 | 布林带收缩后突破上轨开多, 跌破中轨平仓 |
+| `03_rsi_mean_reversion.py` | RSI均值回归 | RSI<30 超卖开多, RSI>70 超买平仓 |
+| `11_mean_reversion_zscore.py` | Z-Score均值回归 | Z-Score<-2 开多, Z-Score>0 平仓 |
+| `28_obv_trend.py` | OBV能量潮 | OBV 短期均线上穿长期均线开多, 下穿平仓 |
+
+#### 公共模块
+
+`_etf_base.py` 提供数据获取、回测框架、画图、报告生成等公共功能，各策略只需实现 `backtest(df)` 返回买入/卖出信号列表。
+
+#### 汇总报告
+
+`run_all_strategies.py` 运行全部 11 个策略，生成 `etf_summary.md`，按 ETF 分类展示各策略收益率和最近开仓情况。
+
+```bash
+# 运行单个策略
+python -m strategy_etf.01_double_ma
+
+# 运行所有策略并生成汇总报告
+python -m strategy_etf.run_all_strategies
+```
+
 ## Web 界面
 
 提供浏览器交互界面，一键或单独执行所有策略，并在线查看 md 结果报告。
@@ -187,6 +244,7 @@ http://127.0.0.1:5000
 |---|---|
 | 股票策略 | 突破20日新高(含涨停基因)、突破20日新高(无涨停基因)、前5日涨停后回调8%、近60日收盘价新低 |
 | 期货策略 | 期货日线数据获取、K线形态扫描、海龟最新开仓信号、近60日极值附近 |
+| ETF策略 | ETF策略汇总(跑全部11个策略)、ETF20日通道突破、双均线、MACD、ADX趋势过滤、SuperTrend、抛物线SAR、布林带突破、窄幅压缩突破、RSI均值回归、Z-Score均值回归、OBV能量潮 |
 
 操作说明：
 
